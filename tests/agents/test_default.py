@@ -542,3 +542,18 @@ def test_format_errors_count_against_cost_limit(toolcall_config, reset_global_st
     assert agent.n_calls == 3
     assert agent.cost == 3.0
     assert agent.cost == GLOBAL_MODEL_STATS.cost
+
+
+def test_failed_save_keeps_submission(model_factory, tmp_path):
+    """A trajectory that can't be written must not replace a finished submission, but still stops an unfinished run."""
+    factory, config = model_factory
+    submit = ("submit", [{"command": "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT&& echo my patch"}])
+    config = {**config, "output_path": tmp_path}  # writing to a directory fails
+
+    info = DefaultAgent(model=factory([submit]), env=LocalEnvironment(), **config).run("t")
+    assert info["exit_status"] == "Submitted"
+    assert info["submission"].strip() == "my patch"
+    with pytest.raises(OSError):
+        DefaultAgent(model=factory([("work", [{"command": "echo hi"}]), submit]), env=LocalEnvironment(), **config).run(
+            "t"
+        )

@@ -159,6 +159,8 @@ def process_instance(
         exit_status, result = type(e).__name__, ""
         extra_info = {"traceback": traceback.format_exc(), "exception_str": str(e)}
     finally:
+        # first, so that a failed trajectory save can't lose the prediction
+        update_preds_file(output_dir / "preds.json", instance_id, model.config.model_name, result)
         if agent is not None:
             traj_path = instance_dir / f"{instance_id}.traj.json"
             agent.save(
@@ -173,7 +175,6 @@ def process_instance(
                 },
             )
             logger.info(f"Saved trajectory to '{traj_path}'")
-        update_preds_file(output_dir / "preds.json", instance_id, model.config.model_name, result)
         progress_manager.on_instance_end(instance_id, exit_status)
 
 

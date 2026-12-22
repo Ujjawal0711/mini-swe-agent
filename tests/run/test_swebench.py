@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import BaseModel
+from pydantic_core import PydanticSerializationError
 
 from minisweagent import package_dir
 from minisweagent.models.test_models import DeterministicModel, make_output
@@ -12,6 +13,7 @@ from minisweagent.run.benchmarks.swebench import (
     get_sb_environment,
     get_swebench_docker_image_name,
     main,
+    process_instance,
     remove_from_preds_file,
     update_preds_file,
 )
@@ -350,6 +352,26 @@ def test_remove_from_preds_file_no_file(tmp_path):
 
     # File should still not exist
     assert not output_path.exists()
+
+
+def test_failed_trajectory_save_keeps_prediction(tmp_path):
+    """The prediction is written even if the trajectory can't be serialized."""
+    output = make_output("submit", [{"command": "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT&& echo my patch"}])
+    output["extra"]["response"] = object()
+    with (
+        patch("minisweagent.run.benchmarks.swebench.get_model", return_value=DeterministicModel(outputs=[output])),
+        pytest.raises(PydanticSerializationError),
+    ):
+        process_instance(
+            {"instance_id": "demo-1", "problem_statement": "t"},
+            tmp_path,
+            {
+                "environment": {"environment_class": "local"},
+                "agent": {"system_template": "s", "instance_template": "i"},
+            },
+            MagicMock(),
+        )
+    assert json.loads((tmp_path / "preds.json").read_text())["demo-1"]["model_patch"].strip() == "my patch"
 
 
 @pytest.mark.slow
